@@ -31,6 +31,7 @@ button:disabled { opacity: .6; }
 .entry div { white-space: pre-wrap; overflow-wrap: break-word; }
 .muted { color: #777; font-size: 14px; }
 .flag { margin-top: 6px; display: inline-block; background: #fff4d6; color: #7a5b00; border: 1px solid #e6c66a; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.closed { background: #fdeaea; color: #8a1c1c; border: 1px solid #f3c1c1; border-radius: 8px; padding: 10px; font-size: 14px; font-weight: 700; }
 .retry { background: #b45309; }
 #msg.warn { display: block; background: #fff4d6; color: #7a5b00; }
 .tools { margin-bottom: 12px; }
@@ -45,6 +46,8 @@ button:disabled { opacity: .6; }
 <body>
 <h1>Abo Remas</h1>
 <form id="f" class="card">
+  <div id="closed" class="closed" style="display:none">الاستقبال مقفول دلوقتي، مش بنستقبل ردود جديدة. القايمة تحت زي ما هي وتقدر تنسخها.</div>
+  <div id="fields">
   <label for="name">الاسم</label>
   <input id="name" required autocomplete="off">
   <label for="code">الكود</label>
@@ -58,6 +61,7 @@ button:disabled { opacity: .6; }
   <button id="send" type="submit">إرسال</button>
   <button id="retry" type="button" class="retry" style="display:none">إعادة الإرسال</button>
   <div id="msg"></div>
+  </div>
 </form>
 <div class="card paste-card">
   <h2>لصق الطلبات المجمّعة</h2>
@@ -77,7 +81,7 @@ button:disabled { opacity: .6; }
   <div id="list"><span class="muted">جارٍ التحميل...</span></div>
 </div>
 <script>
-var API = 'https://script.google.com/macros/s/AKfycbxkKqQdNx8IXTXliHHBSnHHX4vYHhHOqsnZhaMYa4KUgAkE52LAqQZjKZWAlEHRB84/exec';
+var API = 'https://script.google.com/macros/s/AKfycbyPBshkvVhXaclg16md4tWoHiAmdRUmkz5DJ2o-BfEba8qWeO5sj36j7rcIScTvadS9/exec';
 var labels = ['الاسم', 'الكود', 'الفصل', 'القائم بالتدريس فى السكشن', 'المشكلة'];
 var lastCount = -1;
 var lastBlock = '';
@@ -121,6 +125,7 @@ function dedupeRows(rows) {
 function render(data) {
   var list = document.getElementById('list');
   list.textContent = '';
+  if (data && typeof data.open !== 'undefined') { setOpen(data.open); }
   var block = (data && data.block) ? String(data.block) : '';
   var rows = dedupeRows((data && data.rows) ? data.rows : []);
   lastRows = rows;
@@ -167,6 +172,13 @@ function render(data) {
 
 var gotData = false;
 var lastRows = [];
+var isOpen = true;
+
+function setOpen(v) {
+  isOpen = (v !== false);
+  document.getElementById('closed').style.display = isOpen ? 'none' : 'block';
+  document.getElementById('fields').style.display = isOpen ? 'block' : 'none';
+}
 var lastGood = null;
 
 function setStatus(html) {
@@ -333,6 +345,10 @@ function submitEntry(d) {
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   showMsg('msg', '', '');
+  if (!isOpen) {
+    showMsg('msg', 'err', 'الاستقبال مقفول دلوقتي، مش بنستقبل ردود جديدة.');
+    return;
+  }
   var data = readForm();
   if (!data.name || !data.code || !data.section || !data.teacher || !data.problem) {
     showMsg('msg', 'err', 'كل الحقول مطلوبة.');
