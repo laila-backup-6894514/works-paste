@@ -31,6 +31,8 @@ button:disabled { opacity: .6; }
 .entry div { white-space: pre-wrap; overflow-wrap: break-word; }
 .muted { color: #777; font-size: 14px; }
 .flag { margin-top: 6px; display: inline-block; background: #fff4d6; color: #7a5b00; border: 1px solid #e6c66a; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.retry { background: #b45309; }
+#msg.warn { display: block; background: #fff4d6; color: #7a5b00; }
 .tools { margin-bottom: 12px; }
 .tools button { margin-top: 0; }
 .tools button.ghost { background: #eef1f5; color: #1a1a1a; font-weight: 600; margin-top: 8px; }
@@ -54,6 +56,7 @@ button:disabled { opacity: .6; }
   <label for="problem">المشكلة</label>
   <textarea id="problem" required></textarea>
   <button id="send" type="submit">إرسال</button>
+  <button id="retry" type="button" class="retry" style="display:none">إعادة الإرسال</button>
   <div id="msg"></div>
 </form>
 <div class="card paste-card">
@@ -231,51 +234,130 @@ function showMsg(id, kind, text) {
   m.textContent = text;
 }
 
-document.getElementById('f').addEventListener('submit', function (e) {
-  e.preventDefault();
-  showMsg('msg', '', '');
-  var data = {
+var PENDING_KEY = 'abo_pending_v1';
+
+function loadPending() {
+  try {
+    var raw = window.localStorage.getItem(PENDING_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function savePending(obj) {
+  try { window.localStorage.setItem(PENDING_KEY, JSON.stringify(obj)); } catch (e) {}
+}
+
+function clearPending() {
+  try { window.localStorage.removeItem(PENDING_KEY); } catch (e) {}
+}
+
+function fillForm(d) {
+  document.getElementById('name').value = d.name || '';
+  document.getElementById('code').value = d.code || '';
+  document.getElementById('section').value = d.section || '';
+  document.getElementById('teacher').value = d.teacher || '';
+  document.getElementById('problem').value = d.problem || '';
+}
+
+function sameEntry(row, d) {
+  return normName(row[0]) === normName(d.name) &&
+         normName(row[1]) === normName(d.code) &&
+         normName(row[2]) === normName(d.section) &&
+         normName(row[3]) === normName(d.teacher) &&
+         normName(row[4]) === normName(d.problem);
+}
+
+function findSaved(d) {
+  var rows = lastRows || [];
+  for (var i = 0; i < rows.length; i++) {
+    if (sameEntry(rows[i], d)) { return true; }
+  }
+  return false;
+}
+
+function readForm() {
+  return {
     name: document.getElementById('name').value.trim(),
     code: document.getElementById('code').value.trim(),
     section: document.getElementById('section').value.trim(),
     teacher: document.getElementById('teacher').value.trim(),
     problem: document.getElementById('problem').value.trim()
   };
-  if (!data.name || !data.code || !data.section || !data.teacher || !data.problem) {
-    showMsg('msg', 'err', 'كل الحقول مطلوبة.');
-    return;
-  }
-  var btn = document.getElementById('send');
-  btn.disabled = true;
-  var target = (lastCount < 0 ? 0 : lastCount) + 1;
+}
+
+function showRetry(show) {
+  document.getElementById('retry').style.display = show ? 'block' : 'none';
+}
+
+function succeed() {
+  clearPending();
+  showRetry(false);
+  document.getElementById('f').reset();
+  showMsg('msg', 'ok', 'تم التسجيل، وشوف بياناتك تحت في القائمة.');
+  document.getElementById('send').disabled = false;
+  window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+}
+
+function failKeep(d) {
+  savePending({ sid: d.sid, data: d.data, at: Date.now() });
+  showRetry(true);
+  document.getElementById('send').disabled = false;
+  showMsg('msg', 'warn', 'مقدرناش نتأكد إن بياناتك اتسجلت. بياناتك محفوظة هنا في المتصفح — دوس «إعادة الإرسال»، وهنبعت تاني من غير ما تتكرر.');
+}
+
+function confirmLoop(d, tries) {
+  if (findSaved(d.data)) { succeed(); return; }
+  if (tries <= 0) { failKeep(d); return; }
+  setTimeout(function () {
+    loadList(function () { confirmLoop(d, tries - 1); });
+  }, 2000);
+}
+
+function submitEntry(d) {
+  if (findSaved(d.data)) { succeed(); return; }
+  document.getElementById('send').disabled = true;
+  showRetry(false);
+  showMsg('msg', 'warn', 'جاري الإرسال...');
   fetch(API + '?page=2', {
     method: 'POST',
     mode: 'no-cors',
     headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-    body: JSON.stringify(data)
+    body: JSON.stringify(d.data)
   }).then(function () {
-    document.getElementById('f').reset();
-    var tries = 8;
-    (function poll() {
-      setTimeout(function () {
-        loadList(function () {
-          if (lastCount >= target) {
-            btn.disabled = false;
-            showMsg('msg', 'ok', 'تم التسجيل، وشوف بياناتك تحت في القائمة.');
-            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-          } else if (tries-- > 0) {
-            poll();
-          } else {
-            btn.disabled = false;
-            showMsg('msg', 'err', 'مقدرناش نتأكد إن الرد اتسجل. جرّب تاني.');
-          }
-        });
-      }, 1500);
-    })();
+    confirmLoop(d, 10);
   }).catch(function () {
-    btn.disabled = false;
-    showMsg('msg', 'err', 'حصلت مشكلة في الاتصال، جرّب تاني.');
+    failKeep(d);
   });
+}
+
+document.getElementById('f').addEventListener('submit', function (e) {
+  e.preventDefault();
+  showMsg('msg', '', '');
+  var data = readForm();
+  if (!data.name || !data.code || !data.section || !data.teacher || !data.problem) {
+    showMsg('msg', 'err', 'كل الحقول مطلوبة.');
+    return;
+  }
+  var pending = loadPending();
+  var sid = String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8);
+  if (pending && pending.data && sameEntry([pending.data.name, pending.data.code, pending.data.section, pending.data.teacher, pending.data.problem], data)) {
+    sid = pending.sid;
+  }
+  var d = { sid: sid, data: data };
+  savePending(d);
+  submitEntry(d);
+});
+
+document.getElementById('retry').addEventListener('click', function () {
+  var pending = loadPending();
+  var data = readForm();
+  if (!data.name || !data.code || !data.section || !data.teacher || !data.problem) {
+    showMsg('msg', 'err', 'الحقول ناقصة. كمّلها الأول وبعدين دوس إعادة الإرسال.');
+    return;
+  }
+  var d = pending ? { sid: pending.sid, data: data } : { sid: String(Date.now()) + '-' + Math.random().toString(36).slice(2, 8), data: data };
+  savePending(d);
+  submitEntry(d);
 });
 
 document.getElementById('psave').addEventListener('click', function () {
@@ -395,6 +477,12 @@ try {
   var cached = window.localStorage.getItem('abo_last_v1');
   if (cached) { gotData = true; render(JSON.parse(cached)); }
 } catch (e) {}
+var pendingOnLoad = loadPending();
+if (pendingOnLoad && pendingOnLoad.data) {
+  fillForm(pendingOnLoad.data);
+  showRetry(true);
+  showMsg('msg', 'warn', 'عندك إرسال لسه مش متأكد إنه اتسجل. بياناتك محفوظة هنا — دوس «إعادة الإرسال».');
+}
 loadList();
 setInterval(function () { loadList(); }, 10000);
 </script>
