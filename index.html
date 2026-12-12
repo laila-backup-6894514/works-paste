@@ -112,17 +112,13 @@ function normTeacher(s) {
   t = t.replace(/[.\/\\_،,:;\-]+/g, ' ');
   t = t.replace(/\s+/g, ' ').trim();
   if (!t) { return ''; }
+  var drop = ['م', 'مهندس', 'مهندسه', 'بشمهندس', 'د', 'دكتور', 'الدكتور', 'دكتوره', 'dr', 'eng', 'm'];
   var parts = t.split(' ');
   var out = [];
   for (var i = 0; i < parts.length; i++) {
     var w = parts[i];
-    if (w === 'بشمهندس' || w === 'مهندسه' || w === 'م' || w === 'eng' || w === 'm') {
-      out.push('مهندس');
-    } else if (w === 'د' || w === 'دكتوره' || w === 'dr') {
-      out.push('دكتور');
-    } else {
-      out.push(w);
-    }
+    if (drop.indexOf(w) >= 0) { continue; }
+    out.push(w);
   }
   return out.join(' ').replace(/\s+/g, ' ').trim();
 }
