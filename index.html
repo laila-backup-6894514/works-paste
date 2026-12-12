@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Abo Remas</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; background: #f6f7f9; color: #1a1a1a; font-family: -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; font-size: 16px; line-height: 1.6; }
+h1 { font-size: 20px; margin: 0 0 16px; text-align: center; }
+h2 { font-size: 17px; margin: 0 0 10px; }
+.card { background: #fff; border: 1px solid #e3e6ea; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
+label { display: block; font-weight: 600; margin: 12px 0 6px; }
+label:first-child { margin-top: 0; }
+input, textarea { width: 100%; padding: 10px; font: inherit; border: 1px solid #ccd2d9; border-radius: 8px; background: #fff; }
+textarea { min-height: 84px; resize: vertical; }
+button { width: 100%; margin-top: 16px; padding: 12px; font: inherit; font-weight: 700; color: #fff; background: #1f6feb; border: 0; border-radius: 8px; }
+button:disabled { opacity: .6; }
+#msg, #pmsg { margin-top: 12px; padding: 10px; border-radius: 8px; display: none; }
+#msg.ok, #pmsg.ok { display: block; background: #e7f6ec; color: #14632f; }
+#msg.err, #pmsg.err { display: block; background: #fdeaea; color: #8a1c1c; }
+.paste-card { background: #fbfbfd; border-style: dashed; }
+.paste-card h2 { color: #444; }
+.hint { color: #777; font-size: 13px; margin: 0 0 10px; }
+.block { background: #f4f6f9; border: 1px solid #e3e6ea; border-radius: 8px; padding: 10px; margin-bottom: 6px; }
+.block .t { font-weight: 700; color: #555; margin-bottom: 6px; }
+.block .b { white-space: pre-wrap; overflow-wrap: break-word; }
+.entry { padding: 10px 0; }
+.entry + .entry { border-top: 1px solid #e3e6ea; }
+.entry .n { font-weight: 700; color: #555; }
+.entry div { white-space: pre-wrap; overflow-wrap: break-word; }
+.muted { color: #777; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>Abo Remas</h1>
+<form id="f" class="card">
+  <label for="name">الاسم</label>
+  <input id="name" required autocomplete="off">
+  <label for="code">الكود</label>
+  <input id="code" required autocomplete="off">
+  <label for="section">الفصل</label>
+  <input id="section" required autocomplete="off">
+  <label for="teacher">القائم بالتدريس فى السكشن</label>
+  <input id="teacher" required autocomplete="off">
+  <label for="problem">المشكلة</label>
+  <textarea id="problem" required></textarea>
+  <button id="send" type="submit">إرسال</button>
+  <div id="msg"></div>
+</form>
+<div class="card paste-card">
+  <h2>لصق الطلبات المجمّعة</h2>
+  <p class="hint">للمسؤول فقط: الصق هنا الطلبات اللي اتجمعت قبل الموقع، والبلوك الجديد بيحل محل اللي قبله.</p>
+  <textarea id="paste" placeholder="الصق الطلبات هنا..."></textarea>
+  <button id="psave" type="button">حفظ الطلبات المجمّعة</button>
+  <div id="pmsg"></div>
+</div>
+<div class="card">
+  <h2>الردود</h2>
+  <div id="list"><span class="muted">جارٍ التحميل...</span></div>
+</div>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbxkKqQdNx8IXTXliHHBSnHHX4vYHhHOqsnZhaMYa4KUgAkE52LAqQZjKZWAlEHRB84/exec';
+var labels = ['الاسم', 'الكود', 'الفصل', 'القائم بالتدريس فى السكشن', 'المشكلة'];
+var lastCount = -1;
+var lastBlock = '';
+var seq = 0;
+
+function render(data) {
+  var list = document.getElementById('list');
+  list.textContent = '';
+  var block = (data && data.block) ? String(data.block) : '';
+  var rows = (data && data.rows) ? data.rows : [];
+  lastBlock = block;
+  if (block.trim()) {
+    var box = document.createElement('div');
+    box.className = 'block';
+    var t = document.createElement('div');
+    t.className = 't';
+    t.textContent = 'الطلبات المجمّعة:';
+    var b = document.createElement('div');
+    b.className = 'b';
+    b.textContent = block;
+    box.appendChild(t);
+    box.appendChild(b);
+    list.appendChild(box);
+  }
+  if (!rows.length && !block.trim()) {
+    var p = document.createElement('span');
+    p.className = 'muted';
+    p.textContent = 'لسه مفيش ردود.';
+    list.appendChild(p);
+    return;
+  }
+  rows.forEach(function (row, i) {
+    var box2 = document.createElement('div');
+    box2.className = 'entry';
+    var head = document.createElement('div');
+    head.className = 'n';
+    head.textContent = (i + 1) + '.';
+    box2.appendChild(head);
+    row.forEach(function (v, j) {
+      var line = document.createElement('div');
+      line.textContent = labels[j] + ': ' + v;
+      box2.appendChild(line);
+    });
+    list.appendChild(box2);
+  });
+}
+
+function loadList(done) {
+  var cb = 'cb' + (++seq);
+  var script = document.createElement('script');
+  var finished = false;
+  function cleanup() {
+    if (finished) return;
+    finished = true;
+    try { delete window[cb]; } catch (e) { window[cb] = undefined; }
+    if (script.parentNode) script.parentNode.removeChild(script);
+    if (done) done();
+  }
+  window[cb] = function (data) {
+    if (data) {
+      lastCount = (data.rows || []).length;
+      render(data);
+    }
+    cleanup();
+  };
+  script.onerror = cleanup;
+  script.src = API + '?api=list&page=2&callback=' + cb + '&t=' + Date.now();
+  document.body.appendChild(script);
+  setTimeout(cleanup, 12000);
+}
+
+function showMsg(id, kind, text) {
+  var m = document.getElementById(id);
+  m.className = kind;
+  m.textContent = text;
+}
+
+document.getElementById('f').addEventListener('submit', function (e) {
+  e.preventDefault();
+  showMsg('msg', '', '');
+  var data = {
+    name: document.getElementById('name').value.trim(),
+    code: document.getElementById('code').value.trim(),
+    section: document.getElementById('section').value.trim(),
+    teacher: document.getElementById('teacher').value.trim(),
+    problem: document.getElementById('problem').value.trim()
+  };
+  if (!data.name || !data.code || !data.section || !data.teacher || !data.problem) {
+    showMsg('msg', 'err', 'كل الحقول مطلوبة.');
+    return;
+  }
+  var btn = document.getElementById('send');
+  btn.disabled = true;
+  var target = (lastCount < 0 ? 0 : lastCount) + 1;
+  fetch(API + '?page=2', {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify(data)
+  }).then(function () {
+    document.getElementById('f').reset();
+    var tries = 8;
+    (function poll() {
+      setTimeout(function () {
+        loadList(function () {
+          if (lastCount >= target) {
+            btn.disabled = false;
+            showMsg('msg', 'ok', 'تم التسجيل، وشوف بياناتك تحت في القائمة.');
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+          } else if (tries-- > 0) {
+            poll();
+          } else {
+            btn.disabled = false;
+            showMsg('msg', 'err', 'مقدرناش نتأكد إن الرد اتسجل. جرّب تاني.');
+          }
+        });
+      }, 1500);
+    })();
+  }).catch(function () {
+    btn.disabled = false;
+    showMsg('msg', 'err', 'حصلت مشكلة في الاتصال، جرّب تاني.');
+  });
+});
+
+document.getElementById('psave').addEventListener('click', function () {
+  var ta = document.getElementById('paste');
+  var text = ta.value;
+  if (!text.trim()) {
+    showMsg('pmsg', 'err', 'الصق الطلبات الأول.');
+    return;
+  }
+  var btn = document.getElementById('psave');
+  btn.disabled = true;
+  showMsg('pmsg', '', '');
+  fetch(API + '?page=2', {
+    method: 'POST',
+    mode: 'no-cors',
+    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+    body: JSON.stringify({ kind: 'paste', text: text })
+  }).then(function () {
+    var tries = 8;
+    (function poll() {
+      setTimeout(function () {
+        loadList(function () {
+          if (lastBlock === text) {
+            btn.disabled = false;
+            ta.value = '';
+            showMsg('pmsg', 'ok', 'تم حفظ الطلبات المجمّعة.');
+          } else if (tries-- > 0) {
+            poll();
+          } else {
+            btn.disabled = false;
+            showMsg('pmsg', 'err', 'مقدرناش نتأكد من الحفظ. جرّب تاني.');
+          }
+        });
+      }, 1500);
+    })();
+  }).catch(function () {
+    btn.disabled = false;
+    showMsg('pmsg', 'err', 'حصلت مشكلة في الاتصال، جرّب تاني.');
+  });
+});
+
+loadList();
+setInterval(function () { loadList(); }, 10000);
+</script>
+</body>
+</html>
