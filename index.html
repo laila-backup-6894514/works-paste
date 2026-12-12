@@ -86,6 +86,8 @@ var labels = ['الاسم', 'الكود', 'الفصل', 'القائم بالتد
 var lastCount = -1;
 var lastBlock = '';
 var seq = 0;
+var loadTimeoutMs = 25000;
+var confirmDeadline = 0;
 
 function normName(s) {
   var t = String(s === null || s === undefined ? '' : s);
@@ -111,7 +113,7 @@ function dedupeRows(rows) {
   for (var i = rows.length - 1; i >= 0; i--) {
     var r = rows[i];
     if (normName(r[0]) === '') { continue; }
-    var key = normName(r[0]) + '|' + normName(r[1]);
+    var key = normName(r[0]) + '|' + normName(r[1]) + '|' + normName(r[3]);
     if (Object.prototype.hasOwnProperty.call(seen, key)) {
       continue;
     }
@@ -166,7 +168,7 @@ function render(data) {
   });
   var note = document.createElement('div');
   note.className = 'note';
-  note.textContent = 'ملاحظة: كل الردود محفوظة في الشيت زي ما هي. القايمة هنا بتعرض أحدث رد لكل طالب بنفس الاسم والكود، فلو حد بعت مرتين بيظهر أحدث واحد بس.';
+  note.textContent = 'ملاحظة: كل الردود محفوظة في الشيت زي ما هي. القايمة هنا بتعرض أحدث رد لكل طالب بنفس الاسم والكود والقائم بالتدريس، فلو حد بعت مرتين بيظهر أحدث واحد بس.';
   list.appendChild(note);
 }
 
@@ -237,7 +239,7 @@ function loadList(done, attempt) {
   script.onerror = fail;
   script.src = API + '?api=list&page=2&callback=' + cb + '&t=' + Date.now();
   document.body.appendChild(script);
-  setTimeout(function () { if (!finished) fail(); }, 25000);
+  setTimeout(function () { if (!finished) fail(); }, loadTimeoutMs);
 }
 
 function showMsg(id, kind, text) {
@@ -319,10 +321,11 @@ function failKeep(d) {
 
 function confirmLoop(d, tries) {
   if (findSaved(d.data)) { succeed(); return; }
-  if (tries <= 0) { failKeep(d); return; }
+  if (tries <= 0 || Date.now() > confirmDeadline) { failKeep(d); return; }
   setTimeout(function () {
-    loadList(function () { confirmLoop(d, tries - 1); });
-  }, 2000);
+    loadTimeoutMs = 6000;
+    loadList(function () { loadTimeoutMs = 25000; confirmLoop(d, tries - 1); });
+  }, 1500);
 }
 
 function submitEntry(d) {
@@ -336,7 +339,8 @@ function submitEntry(d) {
     headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
     body: JSON.stringify(d.data)
   }).then(function () {
-    confirmLoop(d, 10);
+    confirmDeadline = Date.now() + 22000;
+    confirmLoop(d, 8);
   }).catch(function () {
     failKeep(d);
   });
