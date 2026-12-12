@@ -30,6 +30,8 @@ button:disabled { opacity: .6; }
 .entry .n { font-weight: 700; color: #555; }
 .entry div { white-space: pre-wrap; overflow-wrap: break-word; }
 .muted { color: #777; font-size: 14px; }
+.flag { margin-top: 6px; display: inline-block; background: #fff4d6; color: #7a5b00; border: 1px solid #e6c66a; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.note { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #ccd2d9; color: #777; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -66,11 +68,46 @@ var lastCount = -1;
 var lastBlock = '';
 var seq = 0;
 
+function normName(s) {
+  var t = String(s === null || s === undefined ? '' : s);
+  t = t.replace(/[\u0640]/g, '');
+  t = t.replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
+  t = t.replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627');
+  t = t.replace(/[\u0649]/g, '\u064A');
+  t = t.replace(/[\u0626]/g, '\u064A');
+  t = t.replace(/[\u0624]/g, '\u0648');
+  t = t.replace(/[\u0629]/g, '\u0647');
+  t = t.replace(/[\u06A9]/g, '\u0643');
+  t = t.replace(/[\u06CC]/g, '\u064A');
+  t = t.replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 1632); });
+  t = t.replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 1776); });
+  t = t.toLowerCase();
+  t = t.replace(/\s+/g, ' ').trim();
+  return t;
+}
+
+function dedupeRows(rows) {
+  var seen = {};
+  var out = [];
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i];
+    if (normName(r[0]) === '') { continue; }
+    var key = normName(r[0]) + '|' + normName(r[1]);
+    if (Object.prototype.hasOwnProperty.call(seen, key)) {
+      continue;
+    }
+    seen[key] = true;
+    out.push(r.slice(0));
+  }
+  out.reverse();
+  return out;
+}
+
 function render(data) {
   var list = document.getElementById('list');
   list.textContent = '';
   var block = (data && data.block) ? String(data.block) : '';
-  var rows = (data && data.rows) ? data.rows : [];
+  var rows = dedupeRows((data && data.rows) ? data.rows : []);
   lastBlock = block;
   if (block.trim()) {
     var box = document.createElement('div');
@@ -106,6 +143,10 @@ function render(data) {
     });
     list.appendChild(box2);
   });
+  var note = document.createElement('div');
+  note.className = 'note';
+  note.textContent = 'ملاحظة: كل الردود محفوظة في الشيت زي ما هي. القايمة هنا بتعرض أحدث رد لكل طالب بنفس الاسم والكود، فلو حد بعت مرتين بيظهر أحدث واحد بس.';
+  list.appendChild(note);
 }
 
 function loadList(done) {
