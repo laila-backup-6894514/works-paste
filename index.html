@@ -31,6 +31,8 @@ button:disabled { opacity: .6; }
 .entry div { white-space: pre-wrap; overflow-wrap: break-word; }
 .muted { color: #777; font-size: 14px; }
 .flag { margin-top: 6px; display: inline-block; background: #fff4d6; color: #7a5b00; border: 1px solid #e6c66a; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.loading { color: #666; font-size: 15px; padding: 6px 0; }
+.recheck { display: inline-block; margin-top: 8px; color: #8a1c1c; font-weight: 700; text-decoration: underline; font-size: 14px; }
 .closed { background: #fdeaea; color: #8a1c1c; border: 1px solid #f3c1c1; border-radius: 8px; padding: 10px; font-size: 14px; font-weight: 700; }
 .retry { background: #b45309; }
 #msg.warn { display: block; background: #fff4d6; color: #7a5b00; }
@@ -46,8 +48,9 @@ button:disabled { opacity: .6; }
 <body>
 <h1>Abo Remas</h1>
 <form id="f" class="card">
-  <div id="closed" class="closed" style="display:none">الاستقبال مقفول دلوقتي، مش بنستقبل ردود جديدة. القايمة تحت زي ما هي وتقدر تنسخها.</div>
-  <div id="fields">
+  <div id="closed" class="closed" style="display:none">الاستقبال مقفول دلوقتي، مش بنستقبل ردود جديدة. القايمة تحت زي ما هي وتقدر تنسخها.<br><a href="#" id="recheck" class="recheck">تحديث الحالة</a></div>
+  <div id="loading" class="loading">بنجهّز الصفحة...</div>
+  <div id="fields" style="display:none">
   <label for="name">الاسم</label>
   <input id="name" required autocomplete="off">
   <label for="code">الكود</label>
@@ -143,10 +146,10 @@ function dedupeRows(rows) {
   return out;
 }
 
-function render(data) {
+function render(data, fresh) {
   var list = document.getElementById('list');
   list.textContent = '';
-  if (data && typeof data.open !== 'undefined') { setOpen(data.open); }
+  if (fresh && data && typeof data.open !== 'undefined') { applyOpen(data.open === true); }
   var block = (data && data.block) ? String(data.block) : '';
   var rows = dedupeRows((data && data.rows) ? data.rows : []);
   lastRows = rows;
@@ -193,12 +196,32 @@ function render(data) {
 
 var gotData = false;
 var lastRows = [];
-var isOpen = true;
+var isOpen = false;
+var openKnown = false;
 
-function setOpen(v) {
-  isOpen = (v !== false);
-  document.getElementById('closed').style.display = isOpen ? 'none' : 'block';
-  document.getElementById('fields').style.display = isOpen ? 'block' : 'none';
+function applyOpen(v) {
+  var loading = document.getElementById('loading');
+  var fields = document.getElementById('fields');
+  var closed = document.getElementById('closed');
+  if (v === true) {
+    openKnown = true;
+    isOpen = true;
+    loading.style.display = 'none';
+    fields.style.display = 'block';
+    closed.style.display = 'none';
+  } else if (v === false) {
+    openKnown = true;
+    isOpen = false;
+    loading.style.display = 'none';
+    fields.style.display = 'none';
+    closed.style.display = 'block';
+  } else {
+    openKnown = false;
+    isOpen = false;
+    loading.style.display = 'block';
+    fields.style.display = 'none';
+    closed.style.display = 'none';
+  }
 }
 var lastGood = null;
 
@@ -228,6 +251,7 @@ function loadList(done, attempt) {
       return;
     }
     if (!gotData) {
+      applyOpen(false);
       var s = document.getElementById('status');
       s.style.display = 'block';
       s.textContent = 'تعذّر تحميل القايمة دلوقتي. الصفحة هتحاول تاني لوحدها كل ١٠ ثواني، أو دوس إعادة المحاولة.';
@@ -251,7 +275,7 @@ function loadList(done, attempt) {
       lastGood = data;
       setStatus('');
       try { window.localStorage.setItem('abo_last_v1', JSON.stringify(data)); } catch (e) {}
-      render(data);
+      render(data, true);
     }
     cleanup();
   };
@@ -374,7 +398,7 @@ function submitEntry(d) {
 document.getElementById('f').addEventListener('submit', function (e) {
   e.preventDefault();
   showMsg('msg', '', '');
-  if (!isOpen) {
+  if (!openKnown || !isOpen) {
     showMsg('msg', 'err', 'الاستقبال مقفول دلوقتي، مش بنستقبل ردود جديدة.');
     return;
   }
@@ -518,10 +542,16 @@ document.getElementById('dlall').addEventListener('click', function () {
   }
 });
 
+applyOpen(null);
 try {
   var cached = window.localStorage.getItem('abo_last_v1');
-  if (cached) { gotData = true; render(JSON.parse(cached)); }
+  if (cached) { gotData = true; render(JSON.parse(cached), false); }
 } catch (e) {}
+document.getElementById('recheck').addEventListener('click', function (ev) {
+  ev.preventDefault();
+  applyOpen(null);
+  loadList();
+});
 var pendingOnLoad = loadPending();
 if (pendingOnLoad && pendingOnLoad.data) {
   fillForm(pendingOnLoad.data);
