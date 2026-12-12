@@ -31,6 +31,8 @@ button:disabled { opacity: .6; }
 .entry div { white-space: pre-wrap; overflow-wrap: break-word; }
 .muted { color: #777; font-size: 14px; }
 .flag { margin-top: 6px; display: inline-block; background: #fff4d6; color: #7a5b00; border: 1px solid #e6c66a; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.status { background: #fff4d6; border: 1px solid #e6c66a; color: #7a5b00; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
+.status button { width: auto; margin: 6px 0 0; padding: 6px 12px; font-size: 13px; background: #7a5b00; }
 .note { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #ccd2d9; color: #777; font-size: 13px; }
 </style>
 </head>
@@ -59,6 +61,7 @@ button:disabled { opacity: .6; }
 </div>
 <div class="card">
   <h2>الردود</h2>
+  <div id="status" class="status" style="display:none"></div>
   <div id="list"><span class="muted">جارٍ التحميل...</span></div>
 </div>
 <script>
@@ -149,7 +152,18 @@ function render(data) {
   list.appendChild(note);
 }
 
-function loadList(done) {
+var gotData = false;
+var lastGood = null;
+
+function setStatus(html) {
+  var s = document.getElementById('status');
+  if (!html) { s.style.display = 'none'; s.textContent = ''; return; }
+  s.style.display = 'block';
+  s.textContent = html;
+}
+
+function loadList(done, attempt) {
+  attempt = attempt || 1;
   var cb = 'cb' + (++seq);
   var script = document.createElement('script');
   var finished = false;
@@ -160,17 +174,44 @@ function loadList(done) {
     if (script.parentNode) script.parentNode.removeChild(script);
     if (done) done();
   }
+  function fail() {
+    cleanup();
+    if (attempt < 2) {
+      setTimeout(function () { loadList(done, attempt + 1); }, 1200);
+      return;
+    }
+    if (!gotData) {
+      var s = document.getElementById('status');
+      s.style.display = 'block';
+      s.textContent = 'تعذّر تحميل القايمة دلوقتي. الصفحة هتحاول تاني لوحدها كل ١٠ ثواني، أو دوس إعادة المحاولة.';
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = 'إعادة المحاولة';
+      b.onclick = function () { loadList(); };
+      s.appendChild(document.createElement('br'));
+      s.appendChild(b);
+      var l = document.getElementById('list');
+      l.textContent = '';
+      var p = document.createElement('span');
+      p.className = 'muted';
+      p.textContent = 'لسه محصلش تحميل.';
+      l.appendChild(p);
+    }
+  }
   window[cb] = function (data) {
     if (data) {
-      lastCount = (data.rows || []).length;
+      gotData = true;
+      lastGood = data;
+      setStatus('');
+      try { window.localStorage.setItem('abo_last_v1', JSON.stringify(data)); } catch (e) {}
       render(data);
     }
     cleanup();
   };
-  script.onerror = cleanup;
+  script.onerror = fail;
   script.src = API + '?api=list&page=2&callback=' + cb + '&t=' + Date.now();
   document.body.appendChild(script);
-  setTimeout(cleanup, 12000);
+  setTimeout(function () { if (!finished) fail(); }, 25000);
 }
 
 function showMsg(id, kind, text) {
@@ -265,6 +306,10 @@ document.getElementById('psave').addEventListener('click', function () {
   });
 });
 
+try {
+  var cached = window.localStorage.getItem('abo_last_v1');
+  if (cached) { gotData = true; render(JSON.parse(cached)); }
+} catch (e) {}
 loadList();
 setInterval(function () { loadList(); }, 10000);
 </script>
