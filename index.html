@@ -107,18 +107,41 @@ function normName(s) {
   return t;
 }
 
+function normTeacher(s) {
+  var t = normName(s);
+  t = t.replace(/[.\/\\_،,:;\-]+/g, ' ');
+  t = t.replace(/\s+/g, ' ').trim();
+  if (!t) { return ''; }
+  var parts = t.split(' ');
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var w = parts[i];
+    if (w === 'بشمهندس' || w === 'مهندسه' || w === 'م' || w === 'eng' || w === 'm') {
+      out.push('مهندس');
+    } else if (w === 'د' || w === 'دكتوره' || w === 'dr') {
+      out.push('دكتور');
+    } else {
+      out.push(w);
+    }
+  }
+  return out.join(' ').replace(/\s+/g, ' ').trim();
+}
+
 function dedupeRows(rows) {
-  var seen = {};
   var out = [];
   for (var i = rows.length - 1; i >= 0; i--) {
     var r = rows[i];
     if (normName(r[0]) === '') { continue; }
-    var key = normName(r[0]) + '|' + normName(r[1]) + '|' + normName(r[3]);
-    if (Object.prototype.hasOwnProperty.call(seen, key)) {
-      continue;
+    var dup = false;
+    for (var k = 0; k < out.length; k++) {
+      var o = out[k];
+      if (normName(o[0]) !== normName(r[0])) { continue; }
+      if (normName(o[1]) !== normName(r[1])) { continue; }
+      var a = normTeacher(o[3]);
+      var b = normTeacher(r[3]);
+      if (!a || !b || a === b) { dup = true; break; }
     }
-    seen[key] = true;
-    out.push(r.slice(0));
+    if (!dup) { out.push(r.slice(0)); }
   }
   out.reverse();
   return out;
@@ -330,6 +353,13 @@ function confirmLoop(d, tries) {
 
 function submitEntry(d) {
   if (findSaved(d.data)) { succeed(); return; }
+  confirmDeadline = Date.now() + 22000;
+  setTimeout(function () {
+    var m = document.getElementById('msg');
+    if (m.className === 'warn' && m.textContent.indexOf('جاري') === 0) {
+      failKeep(d);
+    }
+  }, 28000);
   document.getElementById('send').disabled = true;
   showRetry(false);
   showMsg('msg', 'warn', 'جاري الإرسال...');
@@ -339,7 +369,6 @@ function submitEntry(d) {
     headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
     body: JSON.stringify(d.data)
   }).then(function () {
-    confirmDeadline = Date.now() + 22000;
     confirmLoop(d, 8);
   }).catch(function () {
     failKeep(d);
