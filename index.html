@@ -31,6 +31,10 @@ button:disabled { opacity: .6; }
 .entry div { white-space: pre-wrap; overflow-wrap: break-word; }
 .muted { color: #777; font-size: 14px; }
 .flag { margin-top: 6px; display: inline-block; background: #fff4d6; color: #7a5b00; border: 1px solid #e6c66a; border-radius: 6px; padding: 2px 8px; font-size: 13px; }
+.tools { margin-bottom: 12px; }
+.tools button { margin-top: 0; }
+.tools button.ghost { background: #eef1f5; color: #1a1a1a; font-weight: 600; margin-top: 8px; }
+.feedback { margin-top: 8px; font-size: 14px; color: #14632f; min-height: 18px; }
 .status { background: #fff4d6; border: 1px solid #e6c66a; color: #7a5b00; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; }
 .status button { width: auto; margin: 6px 0 0; padding: 6px 12px; font-size: 13px; background: #7a5b00; }
 .note { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #ccd2d9; color: #777; font-size: 13px; }
@@ -61,6 +65,11 @@ button:disabled { opacity: .6; }
 </div>
 <div class="card">
   <h2>الردود</h2>
+  <div class="tools">
+    <button id="copyall" type="button">نسخ كل الطلبات</button>
+    <button id="dlall" type="button" class="ghost">تنزيل نسخة</button>
+    <div id="copyfeedback" class="feedback"></div>
+  </div>
   <div id="status" class="status" style="display:none"></div>
   <div id="list"><span class="muted">جارٍ التحميل...</span></div>
 </div>
@@ -111,6 +120,7 @@ function render(data) {
   list.textContent = '';
   var block = (data && data.block) ? String(data.block) : '';
   var rows = dedupeRows((data && data.rows) ? data.rows : []);
+  lastRows = rows;
   lastBlock = block;
   if (block.trim()) {
     var box = document.createElement('div');
@@ -153,6 +163,7 @@ function render(data) {
 }
 
 var gotData = false;
+var lastRows = [];
 var lastGood = null;
 
 function setStatus(html) {
@@ -304,6 +315,80 @@ document.getElementById('psave').addEventListener('click', function () {
     btn.disabled = false;
     showMsg('pmsg', 'err', 'حصلت مشكلة في الاتصال، جرّب تاني.');
   });
+});
+
+function buildAllText() {
+  var parts = [];
+  var block = (lastBlock || '').trim();
+  if (block) { parts.push(block); }
+  var rows = lastRows || [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    parts.push('--------------------------------');
+    parts.push((i + 1) + '.');
+    for (var j = 0; j < labels.length; j++) {
+      parts.push(labels[j] + ': ' + (row[j] === undefined || row[j] === null ? '' : row[j]));
+    }
+  }
+  return parts.join('\n');
+}
+
+function copyFallback(text) {
+  var ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.right = '0';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  var ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+document.getElementById('copyall').addEventListener('click', function () {
+  var text = buildAllText();
+  var fb = document.getElementById('copyfeedback');
+  fb.style.color = '#7a5b00';
+  fb.textContent = 'جاري النسخ...';
+  function ok() { fb.style.color = '#14632f'; fb.textContent = 'اتنسخ — جاهز تبعته (' + text.length + ' حرف)'; }
+  function fallback() {
+    if (copyFallback(text)) { ok(); } else {
+      fb.style.color = '#8a1c1c';
+      fb.textContent = 'النسخ ممنوع في المتصفح ده. استخدم «تنزيل نسخة» تحت.';
+    }
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(ok, fallback);
+  } else {
+    fallback();
+  }
+});
+
+document.getElementById('dlall').addEventListener('click', function () {
+  var text = buildAllText();
+  var fb = document.getElementById('copyfeedback');
+  try {
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'الطلبات.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    fb.style.color = '#14632f';
+    fb.textContent = 'اتنزلت نسخة (' + text.length + ' حرف)';
+  } catch (e) {
+    fb.style.color = '#8a1c1c';
+    fb.textContent = 'التنزيل مش متاح في المتصفح ده.';
+  }
 });
 
 try {
